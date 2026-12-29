@@ -74,6 +74,56 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  # Пуш-деплой на germany.cooleso.com (/opt/cooleso-map/current) по SSH.
+  deploy-server:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.ref }}
+
+      - name: Build release files
+        env:
+          VERSION: ${{ github.event.release.tag_name || inputs.ref }}
+        run: |
+          mkdir -p _site/map
+          cp map/index.html map/metro-scheme.svg _site/map/
+          cp -r map/data _site/map/data
+          python3 -c "import json;json.load(open('_site/map/data/metro.json'))"
+          test -s _site/map/data/places.csv
+          sed -i "s|<meta name=\"app-version\" content=\"dev\">|<meta name=\"app-version\" content=\"${VERSION}\">|" _site/map/index.html
+          grep -q "content=\"${VERSION}\"" _site/map/index.html
+          (cd _site/map && sha256sum index.html metro-scheme.svg data/metro.json data/places.csv > SHA256SUMS)
+
+      - name: Deploy to germany.cooleso.com
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          VERSION: ${{ github.event.release.tag_name || inputs.ref }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          tar -C _site/map -cf - . | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -euo pipefail
+             BASE=/opt/cooleso-map
+             TMP=\$(mktemp -d)
+             trap 'rm -rf \"\$TMP\"' EXIT
+             tar -C \"\$TMP\" -xf -
+             chmod -R a+rX \"\$TMP\"
+             REL_NAME='$VERSION'
+             if [ -e \"\$BASE/releases/\$REL_NAME\" ]; then REL_NAME='${VERSION}-'\$(date +%Y%m%d-%H%M%S); fi
+             mkdir -p \"\$BASE/releases\"
+             mv \"\$TMP\" \"\$BASE/releases/\$REL_NAME\"
+             ln -sfn \"releases/\$REL_NAME\" \"\$BASE/current.tmp\" && mv -Tf \"\$BASE/current.tmp\" \"\$BASE/current\"
+             printf 'Repository: https://github.com/crymoar/cooleso-map\nRelease: %s\nCommit: %s\nPublic URL: https://germany.cooleso.com/map/\nDeployment date: %s Europe/Moscow\n' '$VERSION' '$COMMIT' \"\$(TZ=Europe/Moscow date '+%Y-%m-%d %H:%M')\" > \"\$BASE/DEPLOYMENT.txt\"
+             ls -1dt \"\$BASE\"/releases/* | tail -n +6 | xargs -r rm -rf"
+          curl -fsSL "https://germany.cooleso.com/map/" | grep -q "name=\"app-version\" content=\"${VERSION}\""
+
   # Те же тесты — уже по опубликованному сайту.
   verify:
     needs: deploy
