@@ -287,8 +287,19 @@ test.describe('embed: iPhone 13', () => {
     });
     let pt = await findMark();
     for (let i = 0; i < 4 && !pt; i++) {
-      await frame.locator('#sc-zoom [aria-label="Приблизить"]').tap();
-      await page.waitForTimeout(500);
+      const cl = await f.evaluate(() => {
+        const s = document.getElementById('scheme').getBoundingClientRect();
+        for (const el of document.querySelectorAll('.sc-cl')) {
+          const r = el.getBoundingClientRect();
+          const x = r.x + r.width / 2, y = r.y + r.height / 2;
+          if (x >= s.x + 10 && x <= s.right - 60 && y >= s.y + 50 && y <= s.bottom - 10) return { x, y };
+        }
+        return null;
+      });
+      if (!cl) break;
+      const fb0 = await page.locator('#koleso').boundingBox();
+      await page.touchscreen.tap(fb0.x + cl.x, fb0.y + cl.y);
+      await page.waitForTimeout(800);
       pt = await findMark();
     }
     expect(pt, 'на схеме есть одиночная метка').not.toBeNull();
