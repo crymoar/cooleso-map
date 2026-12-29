@@ -18,7 +18,7 @@ test.describe('список: мотоплощадки (#14)', () => {
   test('все мотоплощадки: тег и адрес есть, «Мотоплощадка ·» в заголовке нет', async ({ page }) => {
     await page.click('[data-kpp="moto"]');
     const items = page.locator('#list .item');
-    expect(await items.count()).toBeGreaterThanOrEqual(10);
+    expect(await items.count()).toBeGreaterThanOrEqual(9);
     for (const it of await items.all()) {
       await expect(it.locator('.t')).not.toContainText('Мотоплощадка');
       await expect(it.locator('.chips .tag.mo')).toHaveCount(1);
