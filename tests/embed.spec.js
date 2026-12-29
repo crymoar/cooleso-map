@@ -269,10 +269,12 @@ test.describe('embed: iPhone 13', () => {
 
   test('тап по станции на схеме открывает карточку в панели, окно не прокручивается (п. 2, 4)', async ({ page, baseURL }) => {
     const { frame, f } = await openHost(page, baseURL);
+    await frame.locator('#q').fill('Тульская');
+    await expect(frame.locator('#list .item')).toHaveCount(1);
     await scrollHostTo(page, 600);
     const y0 = await hostY(page);
-    // ближайшая к центру одиночная метка места на схеме (если на начальном масштабе все в кластерах — приближаем)
-    const findMark = () => f.evaluate(() => {
+    // ближайшая к центру одиночная метка места на схеме
+    const pt = await f.evaluate(() => {
       const s = document.getElementById('scheme').getBoundingClientRect();
       const cx = s.x + s.width / 2, cy = s.y + s.height / 2;
       let best = null, bd = 1e9;
@@ -285,23 +287,6 @@ test.describe('embed: iPhone 13', () => {
       }
       return best;
     });
-    let pt = await findMark();
-    for (let i = 0; i < 4 && !pt; i++) {
-      const cl = await f.evaluate(() => {
-        const s = document.getElementById('scheme').getBoundingClientRect();
-        for (const el of document.querySelectorAll('.sc-cl')) {
-          const r = el.getBoundingClientRect();
-          const x = r.x + r.width / 2, y = r.y + r.height / 2;
-          if (x >= s.x + 10 && x <= s.right - 60 && y >= s.y + 50 && y <= s.bottom - 10) return { x, y };
-        }
-        return null;
-      });
-      if (!cl) break;
-      const fb0 = await page.locator('#koleso').boundingBox();
-      await page.touchscreen.tap(fb0.x + cl.x, fb0.y + cl.y);
-      await page.waitForTimeout(800);
-      pt = await findMark();
-    }
     expect(pt, 'на схеме есть одиночная метка').not.toBeNull();
     const fb = await page.locator('#koleso').boundingBox();
     await page.touchscreen.tap(fb.x + pt.x, fb.y + pt.y);
